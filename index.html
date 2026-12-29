@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>การจัดตั้งและต่ออายุกลุ่มนิสิตประจำปีการศึกษา 2570</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { --gold: #b8923a; --gold-soft: #e6d5a8; --slate-dark: #272b30; --bg: #eceae4; }
+    body { background: var(--bg); color: var(--slate-dark); }
+    .panel { background: #f8f7f4; border: 1px solid #d8d2c5; box-shadow: 0 10px 28px -12px rgba(39,43,48,.18); }
+    .gold-bar { border-top: 4px solid var(--gold); }
+    .nav-active { background: linear-gradient(135deg, #3a3f47, #23262b); color: #f3e3b8; border-left: 4px solid var(--gold); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+  <aside class="w-full md:w-64 bg-[#272b30] text-[#e5e2da] p-5 flex flex-col justify-between shrink-0">
+    <div>
+      <div class="border-b border-white/15 pb-4 mb-4">
+        <p class="text-[11px] uppercase tracking-widest text-[#d4b262]">Presentation Dashboard</p>
+        <p class="text-sm font-semibold mt-1 text-white">กลุ่มนิสิต • ปี 2570</p>
+      </div>
+      <nav class="space-y-1.5 text-sm">
+        <button data-tab="home" onclick="selectTab('home')" class="nav-btn nav-active w-full text-left px-4 py-2.5 rounded-lg transition">Home</button>
+        <button data-tab="group1" onclick="selectTab('group1')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg hover:bg-white/10 transition">กลุ่ม 1</button>
+        <button data-tab="group2" onclick="selectTab('group2')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg hover:bg-white/10 transition">กลุ่ม 2</button>
+        <button data-tab="group3" onclick="selectTab('group3')" class="nav-btn w-full text-left px-4 py-2.5 rounded-lg hover:bg-white/10 transition">กลุ่ม 3</button>
+      </nav>
+    </div>
+    <div class="text-xs text-[#c7c2b6] border-t border-white/15 pt-4 mt-6 space-y-1">
+      <p id="syncStatus">กำลังซิงก์...</p>
+      <p id="syncTime">อัปเดตทุก 30 วินาที</p>
+    </div>
+  </aside>
+
+  <main class="flex-1 p-5 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
+    <header class="panel gold-bar rounded-xl px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold tracking-tight text-[#1f2328]">
+          การจัดตั้งและต่ออายุกลุ่มนิสิตประจำปีการศึกษา 2570
+        </h1>
+        <p id="activeTabLabel" class="text-sm text-[#6b665c] mt-0.5">หน้า Home • ข้อมูลผู้ลงชื่อสนับสนุน</p>
+      </div>
+      <button onclick="loadData()" class="px-4 py-2 rounded-lg text-sm font-medium bg-[#272b30] text-[#f3e3b8] hover:bg-[#363b42] shadow">
+        รีเฟรชข้อมูล
+      </button>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section class="lg:col-span-5 panel rounded-xl p-6 flex flex-col justify-center">
+        <p class="text-sm font-medium text-[#6b665c]">จำนวนนิสิตผู้ลงชื่อสนับสนุน</p>
+        <div class="mt-3 flex items-baseline gap-3">
+          <span id="totalCount" class="text-5xl font-extrabold text-[#1f2328]">0</span>
+          <span class="text-lg font-semibold text-[#9d7a2b]">คน</span>
+        </div>
+      </section>
+
+      <section class="lg:col-span-7 panel rounded-xl p-6">
+        <h2 class="text-sm font-semibold text-[#4a463e] mb-3">คณะ</h2>
+        <div class="h-60"><canvas id="facultyChart"></canvas></div>
+      </section>
+
+      <section class="lg:col-span-7 panel rounded-xl p-6">
+        <h2 class="text-sm font-semibold text-[#4a463e] mb-3">ชั้นปี</h2>
+        <div class="h-60"><canvas id="yearChart"></canvas></div>
+      </section>
+
+      <section class="lg:col-span-5 panel rounded-xl p-6">
+        <h2 class="text-sm font-semibold text-[#4a463e] mb-3">สถานภาพนิสิต</h2>
+        <div class="h-60"><canvas id="statusChart"></canvas></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/ใส่รหัสของคุณที่นี่/exec';
+    let currentTab = 'home';
+    let charts = {};
+
+    const LABELS = {
+      home: 'หน้า Home • ข้อมูลผู้ลงชื่อสนับสนุน',
+      group1: 'กลุ่ม 1 • กลุ่มนิสิตที่ 1',
+      group2: 'กลุ่ม 2 • กลุ่มนิสิตที่ 2',
+      group3: 'กลุ่ม 3 • กลุ่มนิสิตที่ 3'
+    };
+
+    const PALETTE = ['#2f353d', '#b8923a', '#6d727a', '#d4b262', '#4a525d', '#8c7746', '#9ba0a8', '#e2cfa0'];
+
+    function selectTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('nav-active', b.dataset.tab === tab));
+      document.getElementById('activeTabLabel').textContent = LABELS[tab] || tab;
+      loadData();
+    }
+
+    function renderChart(key, canvasId, type, labels, data, colors) {
+      if (charts[key]) charts[key].destroy();
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      charts[key] = new Chart(ctx, {
+        type,
+        data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: type === 'bar' ? 6 : 0, borderWidth: 1, borderColor: '#f8f7f4' }] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: type === 'pie', position: 'right' } },
+          scales: type === 'bar' ? { y: { beginAtZero: true, ticks: { precision: 0 } } } : {}
+        }
+      });
+    }
+
+    async function loadData() {
+      try {
+        document.getElementById('syncStatus').textContent = 'กำลังซิงก์...';
+        const res = await fetch(`${API_URL}?tab=${encodeURIComponent(currentTab)}`, { cache: 'no-store' });
+        const d = await res.json();
+
+        document.getElementById('totalCount').textContent = (d.count ?? 0).toLocaleString('th-TH');
+
+        const facEntries = Object.entries(d.faculties || {});
+        renderChart('faculty', 'facultyChart', 'pie', facEntries.map(x => x[0]), facEntries.map(x => x[1]), PALETTE);
+
+        const years = d.years || {};
+        renderChart('year', 'yearChart', 'bar', ['ปี 1', 'ปี 2', 'ปี 3', 'ปี 4', 'ปี 5', 'ปี 6'], [1, 2, 3, 4, 5, 6].map(y => years[y] ?? 0), Array(6).fill('#b8923a'));
+
+        const st = d.statuses || {};
+        const stKeys = ['กำลังศึกษา', 'พักการเรียน', 'พ้นสภาพนิสิต'];
+        renderChart('status', 'statusChart', 'bar', stKeys, stKeys.map(k => st[k] ?? 0), ['#3a414a', '#c7a452', '#8c887f']);
+
+        const now = new Date().toLocaleTimeString('th-TH');
+        document.getElementById('syncStatus').textContent = 'เชื่อมต่อเรียลไทม์';
+        document.getElementById('syncTime').textContent = `อัปเดตล่าสุด ${now}`;
+      } catch (e) {
+        console.error(e);
+        document.getElementById('syncStatus').textContent = 'ดึงข้อมูลไม่สำเร็จ';
+      }
+    }
+
+    loadData();
+    setInterval(loadData, 30000);
+  </script>
+</body>
+</html>
